@@ -2,6 +2,15 @@
 
 Atualizado em 29/11/2026, branch `validation/etapa-01-conclusao`.
 
+## Estabilização do ambiente em andamento
+
+- Dev Container separado dos serviços de runtime: workspace com Python 3.12, Node 22, Docker CLI/Compose, `curl`, `psql` e `procps`; serviços do app iniciam pelo `postStartCommand`, já em runtime com acesso aos Secrets do Codespaces.
+- Compose ganhou nome de projeto estável `gyn-sales-ai`, health checks de PostgreSQL, FastAPI e Next.js, dependências `service_healthy` e reinício automático dos três serviços. O PostgreSQL segue interno e mantém o volume nomeado existente `postgres_data`.
+- Adicionados scripts `start`, `diagnose`, `stop`, `recover` e validador de variáveis que nunca imprime credenciais. O recovery recusa criar banco/volume caso não encontre contêiner PostgreSQL existente.
+- Esta configuração ainda precisa passar no CI e ser aplicada ao Codespace existente por rebuild do Dev Container. Nenhum Codespace foi reconstruído nesta etapa; nenhum volume ou credencial foi alterado.
+- Nesta retomada, `git diff --check` e a leitura/validação estrutural do Dev Container foram executados localmente. Docker CLI/Compose, Python funcional e GitHub CLI não estão disponíveis neste Windows; por isso Compose, PostgreSQL e migrations ainda dependem dos workflows do GitHub Actions.
+- O workflow agora inclui verificações para a configuração do Dev Container e helpers, teste de inicialização/recuperação Compose em runner efêmero com comparação do mesmo volume e da versão de migration antes/depois. O runner é isolado e não acessa o Codespace nem seus dados persistentes.
+
 ## Implementação nesta branch
 
 - Compose exige configuração explícita de senha PostgreSQL, URL de conexão e segredo JWT; remove senha padrão e segredo efêmero. O PostgreSQL fica somente na rede privada do Compose.

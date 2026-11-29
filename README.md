@@ -16,7 +16,24 @@ Standalone é o modo inicial. `APP_MODE=embedded` reserva a futura incorporaçã
 
 Copie `.env.example` para `.env`, substitua os valores de exemplo por valores aleatórios e mantenha esse arquivo fora do Git. Use uma senha PostgreSQL hexadecimal gerada por `openssl rand -hex 32` (URL-safe) e uma chave JWT independente gerada por `openssl rand -hex 48`. `DATABASE_URL` deve usar exatamente o mesmo usuário, senha e banco do serviço PostgreSQL. `JWT_SECRET` precisa ter ao menos 32 caracteres. O Compose não tem credenciais padrão e falha quando as variáveis não são definidas. No Codespaces, salve os valores em **Settings → Codespaces → Secrets**; a senha do PostgreSQL persistido só pode ser rotacionada depois de alterar a senha da role no banco, sem recriar o volume.
 
-Execute `docker compose config --quiet` e `docker compose up -d --build`. Frontend: http://localhost:3002; API: http://localhost:8002/docs. O PostgreSQL fica apenas na rede interna do Compose, sem porta publicada no host. O frontend usa `NEXT_PUBLIC_API_URL=/api/v1` e o proxy interno do Next.js.
+Execute `bash scripts/dev/start.sh` para validar a configuração, compilar os serviços e aguardar os health checks. Frontend: http://localhost:3002; API: http://localhost:8002/docs. O PostgreSQL fica apenas na rede interna do Compose, sem porta publicada no host. O frontend usa `NEXT_PUBLIC_API_URL=/api/v1` e o proxy interno do Next.js.
+
+### GitHub Codespaces
+
+O Dev Container mantém um workspace de desenvolvimento separado dos contêineres de runtime. Ele fornece Python 3.12, Node 22, Docker CLI/Compose, `curl`, `psql` e ferramentas de processo. Ao iniciar ou retomar o Codespace, `postStartCommand` executa `scripts/dev/start.sh`; o Compose inicia PostgreSQL, API e frontend, com a API aguardando o banco saudável e o frontend aguardando a API saudável. As portas 3002 e 8002 são encaminhadas como privadas.
+
+Configure `POSTGRES_PASSWORD`, `DATABASE_URL` e `JWT_SECRET` em **Codespaces Secrets** antes de iniciar a aplicação. Os valores não são armazenados na imagem nem no repositório. Para usar um banco já persistido, `POSTGRES_PASSWORD` precisa corresponder à senha atual da role; alterar somente o segredo não altera a senha armazenada no PostgreSQL. `DATABASE_URL` deve usar esse mesmo valor, percent-encoded quando necessário. O verificador mostra apenas nomes e erros, nunca os valores. Se houver divergência, a inicialização falha sem tentar redefinir credenciais ou apagar volumes.
+
+Comandos operacionais, executados na raiz do checkout:
+
+```bash
+bash scripts/dev/start.sh     # inicia ou atualiza serviços e aguarda saúde
+bash scripts/dev/diagnose.sh  # verifica ferramentas, segredos por presença, contêineres e HTTP
+bash scripts/dev/stop.sh      # para os três serviços sem remover o volume
+bash scripts/dev/recover.sh   # reutiliza PostgreSQL existente; não cria banco/volume
+```
+
+`start.sh` serve para a primeira inicialização e para atualizar os serviços. `recover.sh` só recupera um contêiner PostgreSQL já existente; se não o encontrar, para e solicita inspeção antes de qualquer criação. Para reconfigurações do Dev Container, use **Codespaces: Rebuild Container** depois que as alterações forem aceitas no PR. Isso reconstrói o ambiente de ferramentas e não executa comandos de remoção de volume.
 
 Para desenvolvimento local, com `.env` preenchido, rode `docker compose up db -d`, depois `cd backend && python -m venv .venv`, ative o ambiente e instale `pip install -e '.[dev]'`; aplique `alembic upgrade head` e rode `uvicorn app.main:app --reload --port 8002`. No frontend: `cd frontend && npm install && npm run dev -- --port 3002`.
 

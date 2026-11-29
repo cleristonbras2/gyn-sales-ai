@@ -1,0 +1,10 @@
+services:
+  workspace:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    init: true
+    working_dir: /workspaces/gyn-sales-ai
+    volumes:
+      - ..:/workspaces/gyn-sales-ai:cached

@@ -48,6 +48,11 @@ jobs:
         working-directory: backend
       - run: pytest -q
         working-directory: backend
+      - name: Validate Codespaces and environment helpers
+        run: |
+          python -m json.tool .devcontainer/devcontainer.json >/dev/null
+          python scripts/dev/test_validate_env.py
+          docker compose -f .devcontainer/docker-compose.devcontainer.yml config --quiet
 
   frontend:
     runs-on: ubuntu-latest
@@ -123,3 +128,37 @@ jobs:
         working-directory: frontend
       - run: npm run test:e2e
         working-directory: frontend
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_DB: gyn_sales_ai
+      POSTGRES_USER: gyn_sales_ai
+      POSTGRES_PASSWORD: compose-smoke-test-password-not-production-0123456789
+      DATABASE_URL: postgresql+psycopg://gyn_sales_ai:compose-smoke-test-password-not-production-0123456789@db:5432/gyn_sales_ai
+      JWT_SECRET: compose-smoke-test-jwt-secret-not-for-production-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start Compose stack and check health
+        run: |
+          python scripts/dev/test_validate_env.py
+          bash scripts/dev/start.sh
+          curl --fail --silent http://127.0.0.1:8002/health | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='ok' and d['database']=='ok'; print('migration='+d['migration'])" | tee /tmp/gyn-migration-before
+      - name: Stop and recover without losing PostgreSQL volume
+        run: |
+          db_id="$(docker compose ps --all --quiet db | head -n 1)"
+          volume_before="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$db_id")"
+          test -n "$volume_before"
+          docker volume inspect "$volume_before" >/dev/null
+          bash scripts/dev/stop.sh
+          docker volume inspect "$volume_before" >/dev/null
+          bash scripts/dev/recover.sh
+          volume_after="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps --quiet db)")"
+          test "$volume_before" = "$volume_after"
+          curl --fail --silent http://127.0.0.1:8002/health | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='ok' and d['database']=='ok'; print('migration='+d['migration'])" | tee /tmp/gyn-migration-after
+          cmp /tmp/gyn-migration-before /tmp/gyn-migration-after
+          docker volume inspect "$volume_after" >/dev/null
