@@ -4,8 +4,12 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 *.db
+*.sqlite
 *.egg-info/
 .next/
 node_modules/
 dist/
 coverage/
+frontend/.next-e2e/
+frontend/test-results/
+frontend/playwright-report/

@@ -1,0 +1,33 @@
+# GYN Sales AI — status da Etapa 01
+
+Atualizado em 29/11/2026, branch `validation/etapa-01-conclusao`.
+
+## Implementação nesta branch
+
+- Compose exige configuração explícita de senha PostgreSQL, URL de conexão e segredo JWT; remove senha padrão e segredo efêmero. O PostgreSQL fica somente na rede privada do Compose.
+- Dashboard aplica filtros de datas, campanha, produto e canal. Leads podem receber vínculos opcionais com campanha e produto, validados dentro da organização.
+- Migration inicial registra o esquema original; `0002_lead_attribution` acrescenta os vínculos, com downgrade reversível.
+- CRUD visual com formulários, validação e estados de erro/carregamento para produtos, campanhas e leads.
+- Health check consulta PostgreSQL e informa a versão atual do Alembic. CORS configurável aceita o host padrão do Codespaces.
+- CI foi configurado para executar migrations e testes em PostgreSQL efêmero, build Next.js e testes de navegador Chromium.
+
+## Verificações locais executadas
+
+- Backend: `pytest` — **6 aprovados**, 1 aviso de depreciação Starlette/httpx.
+- Alembic: upgrade `0001_initial` → `0002_lead_attribution`, downgrade para `0001_initial` e upgrade para head novamente em SQLite isolado; colunas confirmadas em cada etapa.
+- Next.js: build de produção **aprovado** após as alterações.
+- Playwright Chromium: **2 aprovados** — cadastro de organização/admin, login/logout, navegação nas 15 abas, filtros visíveis, viewport móvel de 390 px, CRUD de produto (criar/editar/inativar), campanha (criar/editar/arquivar) e lead (criar/editar).
+- Git: `git diff --check` sem erros. Arquivos `.env` não rastreados pelo Git.
+
+## Codespace e segurança operacional
+
+- A sessão do Codespace principal abriu no VS Code, mas o terminal remoto disponível é um shell mínimo sem Docker, Compose, Python ou curl. Assim, não foi possível inspecionar o daemon, logs dos containers, PostgreSQL persistente ou migrations instaladas no ambiente ativo.
+- Nenhuma variável/credencial do Codespace foi lida, alterada ou publicada; nenhuma senha administrativa foi alterada e nenhum serviço/volume ativo foi reiniciado ou removido.
+- A rotação de senha PostgreSQL exige executar `ALTER ROLE` na instância atual antes de alterar os segredos `POSTGRES_PASSWORD`/`DATABASE_URL`. Não atualizar apenas as variáveis nem recriar o volume.
+- Os testes funcionais usaram banco SQLite local isolado com contas e registros marcados `TESTE`; não tocaram nos dados comerciais do Codespace.
+- A persistência no PostgreSQL do Codespace após reinicialização, o segredo JWT efetivamente carregado e o isolamento nesse banco ainda precisam de verificação remota.
+- CI PostgreSQL é efêmero e não comprova estado dos volumes nem credenciais persistentes do Codespace.
+
+## Situação
+
+**Validação de código local concluída. Etapa 01 ainda pendente de confirmação do ambiente persistente Codespaces e do resultado do GitHub Actions.** Não iniciar a Etapa 02 até resolver esses itens.
