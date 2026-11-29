@@ -1,9 +1,59 @@
-from pydantic import BaseModel, EmailStr, Field
 from decimal import Decimal
-class Register(BaseModel): organization_name: str=Field(min_length=2,max_length=200); name: str=Field(min_length=2,max_length=200); email: EmailStr; password: str=Field(min_length=10,max_length=128)
-class Login(BaseModel): email: EmailStr; password: str
-class ProductIn(BaseModel): name: str; description: str=""; price: Decimal=Field(ge=0, max_digits=12, decimal_places=2); active: bool=True
-class CampaignIn(BaseModel): name: str; channel: str="outro"; status: str="draft"
-class LeadIn(BaseModel): name: str; email: EmailStr; phone: str=""; status: str="new"; source: str="direct"; campaign_id: str|None=None; product_id: str|None=None
-class UserCreate(BaseModel): name: str=Field(min_length=2,max_length=200); email: EmailStr; password: str=Field(min_length=10,max_length=128); role_name: str="Visualizador"
-class UserState(BaseModel): active: bool
+from typing import Any
+from pydantic import BaseModel, EmailStr, Field
+
+class Register(BaseModel):
+    organization_name: str=Field(min_length=2,max_length=200)
+    name: str=Field(min_length=2,max_length=200)
+    email: EmailStr
+    password: str=Field(min_length=10,max_length=128)
+class Login(BaseModel):
+    email: EmailStr
+    password: str
+class ProductIn(BaseModel):
+    name: str=Field(min_length=1,max_length=200)
+    sku: str|None=Field(default=None,max_length=100)
+    category: str|None=Field(default=None,max_length=120)
+    subcategory: str|None=Field(default=None,max_length=120)
+    brand: str|None=Field(default=None,max_length=120)
+    model: str|None=Field(default=None,max_length=120)
+    short_description: str=Field(default="",max_length=1000)
+    description: str=""
+    price: Decimal=Field(ge=0,max_digits=12,decimal_places=2)
+    cost: Decimal|None=Field(default=None,ge=0,max_digits=12,decimal_places=2)
+    production_days: int|None=Field(default=None,ge=0,le=3650)
+    warranty: str=Field(default="",max_length=255)
+    store_url: str=Field(default="",max_length=2000)
+    dimensions: dict[str,Any]=Field(default_factory=dict)
+    weight: Decimal|None=Field(default=None,ge=0,max_digits=12,decimal_places=3)
+    materials: str=""
+    finish: str=Field(default="",max_length=255)
+    technical_specs: dict[str,Any]=Field(default_factory=dict)
+    compatibilities: list[str]=Field(default_factory=list)
+    accessories: list[str]=Field(default_factory=list)
+    image_url: str=Field(default="",max_length=2000)
+    gallery: list[str]=Field(default_factory=list)
+    videos: list[str]=Field(default_factory=list)
+    documents: list[str]=Field(default_factory=list)
+    external_id: str|None=Field(default=None,max_length=120)
+    active: bool=True
+class CampaignIn(BaseModel):
+    name: str
+    channel: str="outro"
+    status: str="draft"
+    product_id: str|None=None
+class LeadIn(BaseModel):
+    name: str
+    email: EmailStr
+    phone: str=""
+    status: str="new"
+    source: str="direct"
+    campaign_id: str|None=None
+    product_id: str|None=None
+class UserCreate(BaseModel):
+    name: str=Field(min_length=2,max_length=200)
+    email: EmailStr
+    password: str=Field(min_length=10,max_length=128)
+    role_name: str="Visualizador"
+class UserState(BaseModel):
+    active: bool

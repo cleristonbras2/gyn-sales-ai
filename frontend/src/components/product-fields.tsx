@@ -1,0 +1,12 @@
+'use client';
+type Props={form:Record<string,any>;setForm:(value:Record<string,any>)=>void};
+const groups=[
+ {title:'Identificação',fields:[['name','Nome','text'],['sku','SKU','text'],['category','Categoria','text'],['subcategory','Subcategoria','text'],['brand','Marca','text'],['model','Modelo','text']]},
+ {title:'Informações comerciais',fields:[['short_description','Descrição resumida','textarea'],['description','Descrição completa','textarea'],['price','Preço de venda (R$)','number'],['cost','Custo (R$), quando conhecido','number'],['production_days','Prazo de fabricação (dias)','number'],['warranty','Garantia','text'],['store_url','Link da loja virtual','url']]},
+ {title:'Informações técnicas',fields:[['dimensions','Dimensões (JSON)','json'],['weight','Peso (kg)','number'],['materials','Materiais','textarea'],['finish','Acabamento','text'],['technical_specs','Especificações técnicas (JSON)','json'],['compatibilities','Compatibilidades (um item por linha)','list'],['accessories','Acessórios (um item por linha)','list']]},
+ {title:'Materiais digitais',fields:[['image_url','Imagem principal (URL)','url'],['gallery','Galeria de imagens (uma URL por linha)','list'],['videos','Vídeos (uma URL por linha)','list'],['documents','Catálogos e documentos (uma URL por linha)','list'],['external_id','Identificador externo ERP (opcional)','text']]}
+] as const;
+export default function ProductFields({form,setForm}:Props){
+ const update=(key:string,value:any)=>setForm({...form,[key]:value});
+ return <div className="product-form-sections">{groups.map(group=><section className="product-form-section" key={group.title}><h3>{group.title}</h3><div className="product-form-grid">{group.fields.map(([key,label,type])=><label key={key} className={type==='textarea'||type==='json'?'wide':''}>{label}{type==='textarea'||type==='json'||type==='list'?<textarea rows={key==='description'?4:3} spellCheck={type==='json'?false:undefined} value={form[key]??''} onChange={e=>update(key,e.target.value)}/>:<input required={key==='name'||key==='price'} type={type} min={type==='number'?'0':undefined} step={key==='weight'?'0.001':type==='number'?'0.01':undefined} value={form[key]??''} onChange={e=>update(key,e.target.value)}/>}</label>)}</div>{group.title==='Identificação'&&<label className="product-active-control">Situação<select value={form.active?'true':'false'} onChange={e=>update('active',e.target.value==='true')}><option value="true">Ativo</option><option value="false">Inativo</option></select></label>}</section>)}</div>
+}

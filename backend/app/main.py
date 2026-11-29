@@ -9,8 +9,8 @@ from app.db import get_db
 app=FastAPI(title="GYN Sales AI API",version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3002,http://127.0.0.1:3002").split(","),
-    allow_origin_regex=os.getenv("CORS_ORIGIN_REGEX", r"https://.*-3002\.app\.github\.dev"),
+    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3002,http://127.0.0.1:3002,http://localhost:3003,http://127.0.0.1:3003").split(","),
+    allow_origin_regex=os.getenv("CORS_ORIGIN_REGEX", r"https://.*-300[23]\.app\.github\.dev"),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

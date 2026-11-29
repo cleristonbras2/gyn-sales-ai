@@ -2,7 +2,7 @@ name: GYN Sales AI CI
 
 on:
   push:
-    branches: [main, "validation/**"]
+    branches: [main, "validation/**", "feature/**"]
   pull_request:
     branches: [main]
 

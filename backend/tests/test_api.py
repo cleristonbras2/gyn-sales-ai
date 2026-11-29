@@ -89,3 +89,58 @@ def test_logout_endpoint_and_invalid_credentials(client):
     token = response.json()['access_token']
     assert client.post('/api/v1/auth/logout', headers={'Authorization':f'Bearer {token}'}).status_code == 200
     assert client.post('/api/v1/auth/login', json={'email':'logout@example.com','password':'senha incorreta'}).status_code == 401
+
+
+def test_product_workspace_catalog_fields_search_filters_and_sku_scope(client):
+    owner = register(client, 'workspace-owner@example.com').json()
+    headers = {'Authorization': f"Bearer {owner['access_token']}"}
+    product = client.post('/api/v1/products', headers=headers, json={
+        'name': 'Produto Workspace Teste', 'sku': 'PW-TEST-001', 'category': 'Componentes',
+        'subcategory': 'Controle', 'brand': 'Marca Demo', 'model': 'Modelo A',
+        'short_description': 'Resumo de teste', 'description': 'Descrição completa de teste',
+        'price': '200.00', 'cost': '100.00', 'production_days': 5, 'warranty': '12 meses',
+        'dimensions': {'width': 10, 'height': 20, 'depth': 5}, 'weight': '1.250',
+        'materials': 'Aço', 'finish': 'Pintura', 'technical_specs': {'voltage': '12V'},
+        'compatibilities': ['Unidade teste'], 'accessories': ['Cabo teste'],
+        'image_url': 'https://example.com/test-product.png',
+        'gallery': ['https://example.com/test-gallery.png'],
+        'videos': ['https://example.com/test-video.mp4'],
+        'documents': ['https://example.com/test-catalog.pdf'], 'external_id': 'ERP-TEST-01',
+    }).json()
+    assert product['sku'] == 'PW-TEST-001'
+    assert product['margin_percentage'] == 50.0
+    detail = client.get(f"/api/v1/products/{product['id']}", headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()['technical_specs'] == {'voltage': '12V'}
+    assert detail.json()['dimensions']['width'] == 10
+    assert client.post('/api/v1/products', headers=headers, json={
+        'name': 'SKU duplicado', 'sku': 'PW-TEST-001', 'price': '5.00',
+    }).status_code == 409
+
+    client.post('/api/v1/products', headers=headers, json={
+        'name': 'Produto Workspace Segundo', 'sku': 'PW-TEST-002', 'category': 'Componentes', 'price': '50.00',
+    })
+    page = client.get('/api/v1/products?category=Componentes&active=true&page=1&page_size=1', headers=headers)
+    assert page.status_code == 200
+    assert page.json()['total'] == 2
+    assert len(page.json()['items']) == 1
+    search = client.get('/api/v1/products?search=PW-TEST-001&page=1&page_size=12', headers=headers)
+    assert search.json()['total'] == 1
+    assert search.json()['items'][0]['id'] == product['id']
+
+    campaign = client.post('/api/v1/campaigns', headers=headers, json={
+        'name': 'Campanha vinculada ao produto', 'channel': 'email', 'status': 'draft',
+        'product_id': product['id'],
+    })
+    assert campaign.status_code == 200
+    assert campaign.json()['product_id'] == product['id']
+
+    other = register(client, 'workspace-other@example.com').json()
+    other_headers = {'Authorization': f"Bearer {other['access_token']}"}
+    assert client.get(f"/api/v1/products/{product['id']}", headers=other_headers).status_code == 404
+    assert client.post('/api/v1/products', headers=other_headers, json={
+        'name': 'Mesmo SKU em outra empresa', 'sku': 'PW-TEST-001', 'price': '10.00',
+    }).status_code == 200
+    assert client.post('/api/v1/campaigns', headers=other_headers, json={
+        'name': 'Tentativa de vínculo externo', 'product_id': product['id'],
+    }).status_code == 404

@@ -1,4 +1,6 @@
 from datetime import date, datetime, time, timedelta, timezone
+from math import ceil
+from sqlalchemy.exc import IntegrityError
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -51,18 +53,109 @@ def crud_routes(kind, model, schema, fields):
     @router.post('/'+kind)
     def create(data:schema,user:User=Depends(current_user),db:Session=Depends(get_db),_:None=Depends(need(kind+':write'))):
         validate_lead_relations(db, user, data) if kind == 'leads' else None
+        validate_campaign_relations(db, user, data) if kind == 'campaigns' else None
         obj=model(organization_id=user.organization_id,**data.model_dump()); db.add(obj); db.commit(); audit(db,user,'create',kind,obj); return asdict(obj,fields)
     @router.put('/'+kind+'/{id}')
     def update(id:str,data:schema,user:User=Depends(current_user),db:Session=Depends(get_db),_:None=Depends(need(kind+':write'))):
         obj=db.query(model).filter_by(id=id,organization_id=user.organization_id).first()
         if not obj: raise HTTPException(404,"Registro não encontrado")
         validate_lead_relations(db, user, data) if kind == 'leads' else None
+        validate_campaign_relations(db, user, data) if kind == 'campaigns' else None
         for k,v in data.model_dump().items(): setattr(obj,k,v)
         db.commit(); audit(db,user,'update',kind,obj); return asdict(obj,fields)
     return listing
-crud_routes('products',Product,ProductIn,['name','description','price','active'])
-crud_routes('campaigns',Campaign,CampaignIn,['name','channel','status','archived'])
+PRODUCT_FIELDS = ['sku','name','category','subcategory','brand','model','short_description','description','price','cost','production_days','warranty','store_url','dimensions','weight','materials','finish','technical_specs','compatibilities','accessories','image_url','gallery','videos','documents','external_id','active']
+
+def product_dict(product):
+    result = asdict(product, PRODUCT_FIELDS)
+    price = float(product.price or 0)
+    cost = float(product.cost) if product.cost is not None else None
+    result['margin_percentage'] = round((price - cost) / price * 100, 2) if cost is not None and price > 0 else None
+    return result
+
+def sku_conflict(db, organization_id, sku, exclude_id=None):
+    if not sku:
+        return False
+    query = db.query(Product).filter_by(organization_id=organization_id, sku=sku)
+    if exclude_id:
+        query = query.filter(Product.id != exclude_id)
+    return query.first() is not None
+
+@router.get('/products')
+def list_products(
+    search: str | None = Query(default=None, max_length=100),
+    category: str | None = Query(default=None, max_length=120),
+    active: bool | None = None,
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=100),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Product).filter_by(organization_id=user.organization_id)
+    if search:
+        term = f'%{search.strip()}%'
+        query = query.filter((Product.name.ilike(term)) | (Product.sku.ilike(term)))
+    if category:
+        query = query.filter(Product.category == category)
+    if active is not None:
+        query = query.filter(Product.active.is_(active))
+    total = query.count()
+    query = query.order_by(Product.updated_at.desc(), Product.name.asc())
+    if page is None and page_size is None and search is None and category is None and active is None:
+        return [product_dict(item) for item in query.all()]
+    current_page, size = page or 1, page_size or 12
+    items = query.offset((current_page - 1) * size).limit(size).all()
+    return {"items": [product_dict(item) for item in items], "total": total, "page": current_page, "page_size": size, "pages": ceil(total / size) if total else 0}
+
+@router.post('/products')
+def create_product(data: ProductIn, user: User = Depends(current_user), db: Session = Depends(get_db), _: None = Depends(need('products:write'))):
+    payload = data.model_dump()
+    payload['sku'] = payload.get('sku') or None
+    if sku_conflict(db, user.organization_id, payload['sku']):
+        raise HTTPException(409, 'SKU já cadastrado nesta organização')
+    obj = Product(organization_id=user.organization_id, **payload)
+    db.add(obj)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, 'SKU já cadastrado nesta organização')
+    audit(db, user, 'create', 'products', obj)
+    return product_dict(obj)
+
+@router.get('/products/{id}')
+def get_product(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    obj = db.query(Product).filter_by(id=id, organization_id=user.organization_id).first()
+    if not obj:
+        raise HTTPException(404, 'Produto não encontrado')
+    return product_dict(obj)
+
+@router.put('/products/{id}')
+def update_product(id: str, data: ProductIn, user: User = Depends(current_user), db: Session = Depends(get_db), _: None = Depends(need('products:write'))):
+    obj = db.query(Product).filter_by(id=id, organization_id=user.organization_id).first()
+    if not obj:
+        raise HTTPException(404, 'Produto não encontrado')
+    payload = data.model_dump(exclude_unset=True)
+    if 'sku' in payload:
+        payload['sku'] = payload['sku'] or None
+        if sku_conflict(db, user.organization_id, payload['sku'], exclude_id=id):
+            raise HTTPException(409, 'SKU já cadastrado nesta organização')
+    for key, value in payload.items():
+        setattr(obj, key, value)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, 'SKU já cadastrado nesta organização')
+    audit(db, user, 'update', 'products', obj)
+    return product_dict(obj)
+
+crud_routes('campaigns',Campaign,CampaignIn,['name','channel','status','archived','product_id'])
 crud_routes('leads',Lead,LeadIn,['name','email','phone','status','source','campaign_id','product_id'])
+
+def validate_campaign_relations(db: Session, user: User, data: CampaignIn):
+    if data.product_id and not db.query(Product).filter_by(id=data.product_id, organization_id=user.organization_id).first():
+        raise HTTPException(404, 'Produto não encontrado')
 
 def validate_lead_relations(db: Session, user: User, data: LeadIn):
     if data.campaign_id and not db.query(Campaign).filter_by(id=data.campaign_id, organization_id=user.organization_id).first():

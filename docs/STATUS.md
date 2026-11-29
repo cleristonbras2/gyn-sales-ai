@@ -1,6 +1,17 @@
 # GYN Sales AI — status da Etapa 01
 
-Atualizado em 29/11/2026, branch `validation/etapa-01-conclusao`.
+Atualizado em 29/11/2026, branch `feature/product-workspace`, base `57edee6`.
+
+## Produtos P01/P02 — implementação em revisão
+
+- Catálogo com cards/tabela, busca local por nome/SKU, filtros por categoria/situação, paginação, imagem/URL principal, status, SKU, categoria, preço e ações para ver/editar/inativar.
+- Cadastro organizado em identificação, dados comerciais, dados técnicos e materiais digitais; JSON inválido retorna mensagem junto ao formulário. Imagens e documentos usam URLs; upload binário não foi incluído.
+- Ambiente `/products/{id}` com visão geral e ficha técnica operacionais. As demais abas comerciais são navegáveis e identificadas como em desenvolvimento.
+- Migration `0003_product_workspace` adiciona, sem tornar campos legados obrigatórios, os campos de produto e o vínculo opcional de campanhas a produtos. Downgrade reversível no esquema; campos novos são descartados no downgrade.
+- API mantém escopo por organização, SKU único por organização, filtro/paginação no endpoint e validação de vínculo campanha/produto dentro da organização. As abas globais permanecem disponíveis.
+- Atualizado Compose/Dev Container para frontend externo 3003 e API 8002, portas privadas. O dif de encaminhamento pré-existente no checkout foi preservado.
+- Validação local nesta retomada: `git diff --check` executado sem erros. Build, testes backend, migration, E2E, CI e Codespace ainda precisam ser executados para esta branch; não há resultado a declarar ainda.
+- Etapa P03 não iniciada. Não houve merge.
 
 ## Estabilização do ambiente em andamento
 

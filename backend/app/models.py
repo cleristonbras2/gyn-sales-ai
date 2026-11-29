@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import String, Boolean, DateTime, ForeignKey, Numeric, Text, Table, Column, UniqueConstraint
+from sqlalchemy import String, Boolean, DateTime, ForeignKey, Numeric, Text, Table, Column, UniqueConstraint, JSON, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -27,9 +27,42 @@ class Role(Timestamped, Base):
 class Permission(Timestamped, Base):
     __tablename__="permissions"; code: Mapped[str]=mapped_column(String(100),unique=True); description: Mapped[str]=mapped_column(String(255))
 class Product(Timestamped, Base):
-    __tablename__="products"; organization_id: Mapped[str]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True); name: Mapped[str]=mapped_column(String(200)); description: Mapped[str]=mapped_column(Text,default=""); price: Mapped[float]=mapped_column(Numeric(12,2)); active: Mapped[bool]=mapped_column(Boolean,default=True)
+    __tablename__="products"
+    __table_args__=(UniqueConstraint("organization_id","sku",name="uq_products_organization_sku"),)
+    organization_id: Mapped[str]=mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"),index=True)
+    sku: Mapped[str|None]=mapped_column(String(100),nullable=True)
+    name: Mapped[str]=mapped_column(String(200))
+    category: Mapped[str|None]=mapped_column(String(120),nullable=True,index=True)
+    subcategory: Mapped[str|None]=mapped_column(String(120),nullable=True)
+    brand: Mapped[str|None]=mapped_column(String(120),nullable=True)
+    model: Mapped[str|None]=mapped_column(String(120),nullable=True)
+    short_description: Mapped[str]=mapped_column(Text,default="")
+    description: Mapped[str]=mapped_column(Text,default="")
+    price: Mapped[float]=mapped_column(Numeric(12,2))
+    cost: Mapped[float|None]=mapped_column(Numeric(12,2),nullable=True)
+    production_days: Mapped[int|None]=mapped_column(Integer,nullable=True)
+    warranty: Mapped[str]=mapped_column(String(255),default="")
+    store_url: Mapped[str]=mapped_column(Text,default="")
+    dimensions: Mapped[dict]=mapped_column(JSON,default=dict)
+    weight: Mapped[float|None]=mapped_column(Numeric(12,3),nullable=True)
+    materials: Mapped[str]=mapped_column(Text,default="")
+    finish: Mapped[str]=mapped_column(String(255),default="")
+    technical_specs: Mapped[dict]=mapped_column(JSON,default=dict)
+    compatibilities: Mapped[list]=mapped_column(JSON,default=list)
+    accessories: Mapped[list]=mapped_column(JSON,default=list)
+    image_url: Mapped[str]=mapped_column(Text,default="")
+    gallery: Mapped[list]=mapped_column(JSON,default=list)
+    videos: Mapped[list]=mapped_column(JSON,default=list)
+    documents: Mapped[list]=mapped_column(JSON,default=list)
+    external_id: Mapped[str|None]=mapped_column(String(120),nullable=True,index=True)
+    active: Mapped[bool]=mapped_column(Boolean,default=True)
+    campaigns: Mapped[list["Campaign"]]=relationship(back_populates="product")
 class Campaign(Timestamped, Base):
-    __tablename__="campaigns"; organization_id: Mapped[str]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True); name: Mapped[str]=mapped_column(String(200)); channel: Mapped[str]=mapped_column(String(80),default="outro"); status: Mapped[str]=mapped_column(String(30),default="draft"); archived: Mapped[bool]=mapped_column(Boolean,default=False)
+    __tablename__="campaigns"
+    organization_id: Mapped[str]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True)
+    product_id: Mapped[str|None]=mapped_column(ForeignKey("products.id",ondelete="SET NULL"),nullable=True,index=True)
+    name: Mapped[str]=mapped_column(String(200)); channel: Mapped[str]=mapped_column(String(80),default="outro"); status: Mapped[str]=mapped_column(String(30),default="draft"); archived: Mapped[bool]=mapped_column(Boolean,default=False)
+    product: Mapped[Product|None]=relationship(back_populates="campaigns")
 class Lead(Timestamped, Base):
     __tablename__="leads"; organization_id: Mapped[str]=mapped_column(ForeignKey("organizations.id",ondelete="CASCADE"),index=True); campaign_id: Mapped[str|None]=mapped_column(ForeignKey("campaigns.id",ondelete="SET NULL"),nullable=True,index=True); product_id: Mapped[str|None]=mapped_column(ForeignKey("products.id",ondelete="SET NULL"),nullable=True,index=True); name: Mapped[str]=mapped_column(String(200)); email: Mapped[str]=mapped_column(String(320)); phone: Mapped[str]=mapped_column(String(40),default=""); status: Mapped[str]=mapped_column(String(40),default="new"); source: Mapped[str]=mapped_column(String(100),default="direct")
 class AuditLog(Timestamped, Base):
