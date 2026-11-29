@@ -22,6 +22,7 @@ Atualizado em 29/11/2026, branch `validation/etapa-01-conclusao`.
 ## Codespace e segurança operacional
 
 - A sessão do Codespace principal abriu no VS Code, mas o terminal remoto disponível é um shell mínimo sem Docker, Compose, Python ou curl. Assim, não foi possível inspecionar o daemon, logs dos containers, PostgreSQL persistente ou migrations instaladas no ambiente ativo.
+- Em 29/11/2026, as URLs públicas informadas responderam HTTP 404 para `/login`, `/dashboard` (frontend) e `/health` (backend); o Codespace não está servindo a aplicação nesses endereços neste momento.
 - Nenhuma variável/credencial do Codespace foi lida, alterada ou publicada; nenhuma senha administrativa foi alterada e nenhum serviço/volume ativo foi reiniciado ou removido.
 - A rotação de senha PostgreSQL exige executar `ALTER ROLE` na instância atual antes de alterar os segredos `POSTGRES_PASSWORD`/`DATABASE_URL`. Não atualizar apenas as variáveis nem recriar o volume.
 - Os testes funcionais usaram banco SQLite local isolado com contas e registros marcados `TESTE`; não tocaram nos dados comerciais do Codespace.
