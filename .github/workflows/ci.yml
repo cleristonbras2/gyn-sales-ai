@@ -1,0 +1,164 @@
+name: GYN Sales AI CI
+
+on:
+  push:
+    branches: [main, "validation/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: gyn_sales_ai
+          POSTGRES_USER: gyn_sales_ai
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U gyn_sales_ai -d gyn_sales_ai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://gyn_sales_ai@localhost:5432/gyn_sales_ai
+      TEST_DATABASE_URL: postgresql+psycopg://gyn_sales_ai@localhost:5432/gyn_sales_ai
+      JWT_SECRET: ci-only-secret-value-not-used-outside-tests-0123456789
+      POSTGRES_DB: gyn_sales_ai
+      POSTGRES_USER: gyn_sales_ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: python -m pip install -e ".[dev]"
+        working-directory: backend
+      - run: alembic upgrade head
+        working-directory: backend
+      - run: alembic current
+        working-directory: backend
+      - run: python -c "from sqlalchemy import create_engine, inspect, text; e=create_engine(__import__('os').environ['DATABASE_URL']); c=e.connect(); print('Alembic head:', c.execute(text('select version_num from alembic_version')).scalar()); print('Lead attribution columns:', sorted({'campaign_id','product_id'} & {col['name'] for col in inspect(e).get_columns('leads')})); c.close()"
+        working-directory: backend
+      - run: pytest -q
+        working-directory: backend
+      - name: Validate Codespaces and environment helpers
+        run: |
+          python -m json.tool .devcontainer/devcontainer.json >/dev/null
+          python scripts/dev/test_validate_env.py
+          docker compose -f .devcontainer/docker-compose.devcontainer.yml config --quiet
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+
+  browser-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: gyn_sales_ai
+          POSTGRES_USER: gyn_sales_ai
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U gyn_sales_ai -d gyn_sales_ai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://gyn_sales_ai@localhost:5432/gyn_sales_ai
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8002/api/v1
+      JWT_SECRET: ci-only-secret-value-not-used-outside-tests-0123456789
+      POSTGRES_DB: gyn_sales_ai
+      POSTGRES_USER: gyn_sales_ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: python -m pip install -e .
+        working-directory: backend
+      - run: alembic upgrade head
+        working-directory: backend
+      - name: Start API
+        run: nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8002 > /tmp/gyn-api.log 2>&1 &
+        working-directory: backend
+      - name: Wait for API and verify PostgreSQL health
+        run: |
+          python - <<'PY'
+          import json, time, urllib.request
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=2) as response:
+                      data = json.load(response)
+                  assert data['status'] == 'ok' and data['database'] == 'ok'
+                  print('API, PostgreSQL e migration disponíveis:', data['migration'])
+                  break
+              except Exception:
+                  if attempt == 29:
+                      raise
+                  time.sleep(2)
+          PY
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_DB: gyn_sales_ai
+      POSTGRES_USER: gyn_sales_ai
+      POSTGRES_PASSWORD: compose-smoke-test-password-not-production-0123456789
+      DATABASE_URL: postgresql+psycopg://gyn_sales_ai:compose-smoke-test-password-not-production-0123456789@db:5432/gyn_sales_ai
+      JWT_SECRET: compose-smoke-test-jwt-secret-not-for-production-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start Compose stack and check health
+        run: |
+          python scripts/dev/test_validate_env.py
+          bash scripts/dev/start.sh
+          curl --fail --silent http://127.0.0.1:8002/health | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='ok' and d['database']=='ok'; print('migration='+d['migration'])" | tee /tmp/gyn-migration-before
+      - name: Stop and recover without losing PostgreSQL volume
+        run: |
+          db_id="$(docker compose ps --all --quiet db | head -n 1)"
+          volume_before="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$db_id")"
+          test -n "$volume_before"
+          docker volume inspect "$volume_before" >/dev/null
+          bash scripts/dev/stop.sh
+          docker volume inspect "$volume_before" >/dev/null
+          bash scripts/dev/recover.sh
+          volume_after="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps --quiet db)")"
+          test "$volume_before" = "$volume_after"
+          curl --fail --silent http://127.0.0.1:8002/health | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='ok' and d['database']=='ok'; print('migration='+d['migration'])" | tee /tmp/gyn-migration-after
+          cmp /tmp/gyn-migration-before /tmp/gyn-migration-after
+          docker volume inspect "$volume_after" >/dev/null

@@ -1,1 +1,37 @@
-{"name":"GYN Sales AI","dockerComposeFile":"../docker-compose.yml","service":"api","workspaceFolder":"/workspaces/gyn-sales-ai","features":{"ghcr.io/devcontainers/features/sshd:1":{"version":"latest"}},"forwardPorts":[3002,8002],"portsAttributes":{"3002":{"label":"GYN Sales AI","onAutoForward":"openBrowser"},"8002":{"label":"FastAPI","onAutoForward":"notify"}},"customizations":{"vscode":{"extensions":["ms-python.python","ms-python.vscode-pylance","bradlc.vscode-tailwindcss","dbaeumer.vscode-eslint"]}}}
+{
+  "name": "GYN Sales AI",
+  "dockerComposeFile": "docker-compose.devcontainer.yml",
+  "service": "workspace",
+  "workspaceFolder": "/workspaces/gyn-sales-ai",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {"version": "3.12"},
+    "ghcr.io/devcontainers/features/node:1": {"version": "22"},
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
+      "moby": true,
+      "dockerDashComposeVersion": "latest",
+      "installDockerBuildx": true
+    }
+  },
+  "postStartCommand": "bash scripts/dev/start.sh",
+  "secrets": {
+    "POSTGRES_PASSWORD": {
+      "description": "Password for the existing persistent PostgreSQL role. Reusing the database requires the current role password; changing this secret alone does not rotate it."
+    },
+    "DATABASE_URL": {
+      "description": "Persistent PostgreSQL URL for service db:5432 using the same user, database, and password as the existing database."
+    },
+    "JWT_SECRET": {
+      "description": "Persistent random JWT signing secret of at least 32 characters. Keep it stable to preserve token validity."
+    }
+  },
+  "forwardPorts": [3002, 8002],
+  "portsAttributes": {
+    "3002": {"label": "GYN Sales AI", "onAutoForward": "openBrowser", "visibility": "private"},
+    "8002": {"label": "FastAPI", "onAutoForward": "notify", "visibility": "private"}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "ms-python.vscode-pylance", "bradlc.vscode-tailwindcss", "dbaeumer.vscode-eslint"]
+    }
+  }
+}

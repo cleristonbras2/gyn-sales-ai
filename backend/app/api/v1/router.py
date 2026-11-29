@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import date, datetime, time, timedelta, timezone
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from jose import jwt, JWTError
@@ -49,17 +50,25 @@ def crud_routes(kind, model, schema, fields):
         return [asdict(o,fields) for o in db.query(model).filter_by(organization_id=user.organization_id).all()]
     @router.post('/'+kind)
     def create(data:schema,user:User=Depends(current_user),db:Session=Depends(get_db),_:None=Depends(need(kind+':write'))):
+        validate_lead_relations(db, user, data) if kind == 'leads' else None
         obj=model(organization_id=user.organization_id,**data.model_dump()); db.add(obj); db.commit(); audit(db,user,'create',kind,obj); return asdict(obj,fields)
     @router.put('/'+kind+'/{id}')
     def update(id:str,data:schema,user:User=Depends(current_user),db:Session=Depends(get_db),_:None=Depends(need(kind+':write'))):
         obj=db.query(model).filter_by(id=id,organization_id=user.organization_id).first()
         if not obj: raise HTTPException(404,"Registro não encontrado")
+        validate_lead_relations(db, user, data) if kind == 'leads' else None
         for k,v in data.model_dump().items(): setattr(obj,k,v)
         db.commit(); audit(db,user,'update',kind,obj); return asdict(obj,fields)
     return listing
 crud_routes('products',Product,ProductIn,['name','description','price','active'])
 crud_routes('campaigns',Campaign,CampaignIn,['name','channel','status','archived'])
-crud_routes('leads',Lead,LeadIn,['name','email','phone','status','source'])
+crud_routes('leads',Lead,LeadIn,['name','email','phone','status','source','campaign_id','product_id'])
+
+def validate_lead_relations(db: Session, user: User, data: LeadIn):
+    if data.campaign_id and not db.query(Campaign).filter_by(id=data.campaign_id, organization_id=user.organization_id).first():
+        raise HTTPException(404, "Campanha não encontrada")
+    if data.product_id and not db.query(Product).filter_by(id=data.product_id, organization_id=user.organization_id).first():
+        raise HTTPException(404, "Produto não encontrado")
 
 @router.delete('/products/{id}')
 def deactivate_product(id:str,user:User=Depends(current_user),db:Session=Depends(get_db),_:None=Depends(need('products:write'))):
@@ -72,8 +81,39 @@ def archive_campaign(id:str,user:User=Depends(current_user),db:Session=Depends(g
     if not obj: raise HTTPException(404,"Campanha não encontrada")
     obj.archived=True; db.commit(); audit(db,user,'archive','campaigns',obj); return {"ok":True}
 @router.get('/dashboard')
-def dashboard(user:User=Depends(current_user),db:Session=Depends(get_db)):
-    return {"revenue":None,"investment":None,"visitors":None,"leads":db.query(Lead).filter_by(organization_id=user.organization_id).count(),"sales":None,"conversion_rate":None,"cac":None,"roas":None,"roi":None,"average_ticket":None,"active_campaigns":db.query(Campaign).filter_by(organization_id=user.organization_id,status='active',archived=False).count(),"published_funnels":None,"note":"Receita, visitas, vendas e taxas indisponíveis até a implementação desses módulos."}
+def dashboard(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    campaign_id: str | None = None,
+    product_id: str | None = None,
+    channel: str | None = None,
+    user:User=Depends(current_user),db:Session=Depends(get_db),
+):
+    if start_date and end_date and end_date < start_date:
+        raise HTTPException(422, "A data final deve ser igual ou posterior à data inicial")
+    if campaign_id and not db.query(Campaign).filter_by(id=campaign_id,organization_id=user.organization_id).first():
+        raise HTTPException(404, "Campanha não encontrada")
+    if product_id and not db.query(Product).filter_by(id=product_id,organization_id=user.organization_id).first():
+        raise HTTPException(404, "Produto não encontrado")
+    leads = db.query(Lead).filter(Lead.organization_id == user.organization_id)
+    campaigns = db.query(Campaign).filter(Campaign.organization_id == user.organization_id)
+    if start_date:
+        starts_at = datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+        leads = leads.filter(Lead.created_at >= starts_at)
+        campaigns = campaigns.filter(Campaign.created_at >= starts_at)
+    if end_date:
+        ends_at = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        leads = leads.filter(Lead.created_at < ends_at)
+        campaigns = campaigns.filter(Campaign.created_at < ends_at)
+    if campaign_id:
+        leads = leads.filter(Lead.campaign_id == campaign_id)
+        campaigns = campaigns.filter(Campaign.id == campaign_id)
+    if product_id:
+        leads = leads.filter(Lead.product_id == product_id)
+    if channel:
+        leads = leads.join(Campaign, Lead.campaign_id == Campaign.id).filter(Campaign.channel == channel)
+        campaigns = campaigns.filter(Campaign.channel == channel)
+    return {"revenue":None,"investment":None,"visitors":None,"leads":leads.count(),"sales":None,"conversion_rate":None,"cac":None,"roas":None,"roi":None,"average_ticket":None,"active_campaigns":campaigns.filter(Campaign.status=='active',Campaign.archived.is_(False)).count(),"published_funnels":None,"note":"Receita, visitas, vendas e taxas indisponíveis até a implementação desses módulos."}
 @router.get('/users')
 def users(user:User=Depends(current_user),db:Session=Depends(get_db),_:None=Depends(need('users:manage'))):
     return [{"id":u.id,"name":u.name,"email":u.email,"active":u.active,"roles":[r.name for r in u.roles]} for u in db.query(User).filter_by(organization_id=user.organization_id).all()]

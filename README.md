@@ -14,9 +14,28 @@ Standalone é o modo inicial. `APP_MODE=embedded` reserva a futura incorporaçã
 
 ## Iniciar
 
-Copie `.env.example` para `.env` e defina `JWT_SECRET` com valor seguro. Execute `docker compose up --build`. Frontend: http://localhost:3002; API: http://localhost:8002/docs; PostgreSQL: localhost:5434. O frontend usa `NEXT_PUBLIC_API_URL=http://localhost:8002/api/v1`.
+Copie `.env.example` para `.env`, substitua os valores de exemplo por valores aleatórios e mantenha esse arquivo fora do Git. Use uma senha PostgreSQL hexadecimal gerada por `openssl rand -hex 32` (URL-safe) e uma chave JWT independente gerada por `openssl rand -hex 48`. `DATABASE_URL` deve usar exatamente o mesmo usuário, senha e banco do serviço PostgreSQL. `JWT_SECRET` precisa ter ao menos 32 caracteres. O Compose não tem credenciais padrão e falha quando as variáveis não são definidas. No Codespaces, salve os valores em **Settings → Codespaces → Secrets**; a senha do PostgreSQL persistido só pode ser rotacionada depois de alterar a senha da role no banco, sem recriar o volume.
 
-Para desenvolvimento local, inicie o Postgres com `docker compose up db -d`, rode `cd backend && python -m venv .venv`, ative o ambiente e instale `pip install -e '.[dev]'`; aplique `alembic upgrade head` e rode `uvicorn app.main:app --reload --port 8002`. No frontend: `cd frontend && npm install && npm run dev -- --port 3002`.
+Execute `bash scripts/dev/start.sh` para validar a configuração, compilar os serviços e aguardar os health checks. Frontend: http://localhost:3002; API: http://localhost:8002/docs. O PostgreSQL fica apenas na rede interna do Compose, sem porta publicada no host. O frontend usa `NEXT_PUBLIC_API_URL=/api/v1` e o proxy interno do Next.js.
+
+### GitHub Codespaces
+
+O Dev Container mantém um workspace de desenvolvimento separado dos contêineres de runtime. Ele fornece Python 3.12, Node 22, Docker CLI/Compose, `curl`, `psql` e ferramentas de processo. Ao iniciar ou retomar o Codespace, `postStartCommand` executa `scripts/dev/start.sh`; o Compose inicia PostgreSQL, API e frontend, com a API aguardando o banco saudável e o frontend aguardando a API saudável. As portas 3002 e 8002 são encaminhadas como privadas.
+
+Configure `POSTGRES_PASSWORD`, `DATABASE_URL` e `JWT_SECRET` em **Codespaces Secrets** antes de iniciar a aplicação. Os valores não são armazenados na imagem nem no repositório. Para usar um banco já persistido, `POSTGRES_PASSWORD` precisa corresponder à senha atual da role; alterar somente o segredo não altera a senha armazenada no PostgreSQL. `DATABASE_URL` deve usar esse mesmo valor, percent-encoded quando necessário. O verificador mostra apenas nomes e erros, nunca os valores. Se houver divergência, a inicialização falha sem tentar redefinir credenciais ou apagar volumes.
+
+Comandos operacionais, executados na raiz do checkout:
+
+```bash
+bash scripts/dev/start.sh     # inicia ou atualiza serviços e aguarda saúde
+bash scripts/dev/diagnose.sh  # verifica ferramentas, segredos por presença, contêineres e HTTP
+bash scripts/dev/stop.sh      # para os três serviços sem remover o volume
+bash scripts/dev/recover.sh   # reutiliza PostgreSQL existente; não cria banco/volume
+```
+
+`start.sh` serve para a primeira inicialização e para atualizar os serviços. `recover.sh` só recupera um contêiner PostgreSQL já existente; se não o encontrar, para e solicita inspeção antes de qualquer criação. Para reconfigurações do Dev Container, use **Codespaces: Rebuild Container** depois que as alterações forem aceitas no PR. Isso reconstrói o ambiente de ferramentas e não executa comandos de remoção de volume.
+
+Para desenvolvimento local, com `.env` preenchido, rode `docker compose up db -d`, depois `cd backend && python -m venv .venv`, ative o ambiente e instale `pip install -e '.[dev]'`; aplique `alembic upgrade head` e rode `uvicorn app.main:app --reload --port 8002`. No frontend: `cd frontend && npm install && npm run dev -- --port 3002`.
 
 ## Estado Etapa 01
 
@@ -26,4 +45,10 @@ Base de autenticação, cadastro inicial de organização, usuários, papéis/pe
 
 `alembic upgrade head` aplica a migration inicial; `alembic downgrade base` reverte. Backend: `pytest`. A migration cria organizações, usuários, papéis, permissões, relações, produtos, campanhas, leads, logs de auditoria e configurações de integração. O CRUD operacional possui isolamento por organização.
 
-Esta entrega é uma fundação de Etapa 01. Testes de UI em navegador, persistência reiniciando contêiner, isolamento multiempresa e execução do Docker dependem de ambiente Docker/serviços disponíveis e devem ser rodados no Codespaces. Vendas, conversões, automações, IA, relatórios, integrações e gestão avançada de usuários ficam sinalizados como em desenvolvimento. Não contém sincronização ERP.
+Esta entrega é uma fundação de Etapa 01. Os filtros do dashboard usam datas e os vínculos lead/campanha/produto; métricas de receita, visitas, vendas e taxas seguem indisponíveis porque os módulos operacionais que as alimentariam não estão implementados. Vendas, conversões, automações, IA, relatórios, integrações e gestão avançada de usuários ficam sinalizados como em desenvolvimento. Não contém sincronização ERP.
+
+## Verificações
+
+`backend/tests` executa testes de autenticação, permissões, isolamento e CRUD; quando `TEST_DATABASE_URL` aponta para PostgreSQL, a suíte usa esse banco de teste, e por padrão usa SQLite em memória. A migration 0002 acrescenta atribuição opcional de campanha e produto aos leads. O workflow `.github/workflows/ci.yml` valida migrations e testes em PostgreSQL e cria o build de produção do frontend em cada push/PR.
+
+O arquivo `docs/STATUS.md` acompanha o que foi comprovado no Codespace principal e o que ainda depende da rotação segura da senha persistida e de reinicialização controlada dos serviços.
