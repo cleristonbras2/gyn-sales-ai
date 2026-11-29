@@ -148,6 +148,7 @@ jobs:
           python scripts/dev/test_validate_env.py
           bash scripts/dev/start.sh
           curl --fail --silent http://127.0.0.1:8002/health | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='ok' and d['database']=='ok'; print('migration='+d['migration'])" | tee /tmp/gyn-migration-before
+          curl --fail --silent http://127.0.0.1:3003/login >/dev/null
       - name: Stop and recover without losing PostgreSQL volume
         run: |
           db_id="$(docker compose ps --all --quiet db | head -n 1)"

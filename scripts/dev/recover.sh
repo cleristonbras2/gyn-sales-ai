@@ -35,7 +35,7 @@ docker compose up -d --build --no-deps api frontend
 ready=false
 for _ in $(seq 1 120); do
   if curl --fail --silent --max-time 3 http://127.0.0.1:8002/health >/dev/null \
-    && curl --fail --silent --max-time 3 http://127.0.0.1:3002/login >/dev/null; then
+    && curl --fail --silent --max-time 3 http://127.0.0.1:3003/login >/dev/null; then
     ready=true
     break
   fi

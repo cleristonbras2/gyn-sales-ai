@@ -32,7 +32,7 @@ if ! docker info >/dev/null 2>&1; then
 fi
 docker compose ps --all
 if python3 scripts/dev/validate_env.py; then :; else printf 'Runtime configuration is incomplete or inconsistent (values hidden).\n'; fi
-for endpoint in http://127.0.0.1:8002/health http://127.0.0.1:3002/login; do
+for endpoint in http://127.0.0.1:8002/health http://127.0.0.1:3003/login; do
   code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$endpoint" || true)"
   printf 'HTTP %s -> %s\n' "$code" "$endpoint"
 done

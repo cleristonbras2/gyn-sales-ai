@@ -35,7 +35,7 @@ bash scripts/dev/recover.sh   # reutiliza PostgreSQL existente; não cria banco/
 
 `start.sh` serve para a primeira inicialização e para atualizar os serviços. `recover.sh` só recupera um contêiner PostgreSQL já existente; se não o encontrar, para e solicita inspeção antes de qualquer criação. Para reconfigurações do Dev Container, use **Codespaces: Rebuild Container** depois que as alterações forem aceitas no PR. Isso reconstrói o ambiente de ferramentas e não executa comandos de remoção de volume.
 
-Para desenvolvimento local, com `.env` preenchido, rode `docker compose up db -d`, depois `cd backend && python -m venv .venv`, ative o ambiente e instale `pip install -e '.[dev]'`; aplique `alembic upgrade head` e rode `uvicorn app.main:app --reload --port 8002`. No frontend: `cd frontend && npm install && npm run dev -- --port 3002`.
+Para desenvolvimento local, com `.env` preenchido, rode `docker compose up db -d`, depois `cd backend && python -m venv .venv`, ative o ambiente e instale `pip install -e '.[dev]'`; aplique `alembic upgrade head` e rode `uvicorn app.main:app --reload --port 8002`. No frontend: `cd frontend && npm install && npm run dev -- --port 3003`.
 
 ## Estado Etapa 01
 
