@@ -4,8 +4,8 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-gyn_sales_ai}
       POSTGRES_USER: ${POSTGRES_USER:-gyn_sales_ai}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
-    ports: ["5434:5432"]
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no ambiente ou em .env}
+    expose: ["5432"]
     volumes: ["postgres_data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -15,8 +15,11 @@ services:
   api:
     build: ./backend
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://gyn_sales_ai:change-me@db:5432/gyn_sales_ai}
-      JWT_SECRET: ${JWT_SECRET:-}
+      DATABASE_URL: ${DATABASE_URL:?Defina DATABASE_URL no ambiente ou em .env}
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no ambiente ou em .env}
+      POSTGRES_DB: ${POSTGRES_DB:-gyn_sales_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-gyn_sales_ai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no ambiente ou em .env}
       APP_MODE: ${APP_MODE:-standalone}
       ERP_INTEGRATION_ENABLED: ${ERP_INTEGRATION_ENABLED:-false}
     ports: ["8002:8002"]
