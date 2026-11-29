@@ -3,8 +3,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install
 COPY . .
-ARG NEXT_PUBLIC_API_URL=http://localhost:8002/api/v1
+ARG NEXT_PUBLIC_API_URL=/api/v1
+ARG API_INTERNAL_URL=http://api:8002
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV API_INTERNAL_URL=$API_INTERNAL_URL
 RUN npm run build
 EXPOSE 3002
 CMD ["npm","run","start"]

@@ -14,7 +14,11 @@ services:
       retries: 10
   api:
     build: ./backend
-    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://gyn_sales_ai:change-me@db:5432/gyn_sales_ai}
+      JWT_SECRET: ${JWT_SECRET:-}
+      APP_MODE: ${APP_MODE:-standalone}
+      ERP_INTEGRATION_ENABLED: ${ERP_INTEGRATION_ENABLED:-false}
     ports: ["8002:8002"]
     depends_on:
       db: {condition: service_healthy}
@@ -23,9 +27,11 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8002/api/v1}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+        API_INTERNAL_URL: http://api:8002
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8002/api/v1}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+      API_INTERNAL_URL: http://api:8002
     ports: ["3002:3002"]
     depends_on: [api]
 volumes:
