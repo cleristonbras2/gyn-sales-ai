@@ -1,0 +1,1 @@
+{"name":"GYN Sales AI","dockerComposeFile":"../docker-compose.yml","service":"frontend","workspaceFolder":"/workspace","forwardPorts":[3002,8002,5434],"customizations":{"vscode":{"extensions":["ms-python.python","ms-python.vscode-pylance","bradlc.vscode-tailwindcss","dbaeumer.vscode-eslint"]}}}
